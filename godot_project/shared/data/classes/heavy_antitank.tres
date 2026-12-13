@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ClassData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/ClassData.gd" id="1"]
+[ext_resource type="Resource" path="res://shared/data/weapons/rocket_launcher.tres" id="2"]
+[ext_resource type="Resource" path="res://shared/data/weapons/proximity_mine.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+class_id = 2
+display_name = "Pesado Antitanque"
+archetype_key = "heavy"
+max_hp = 150.0
+max_stamina = 90.0
+stamina_regen_per_sec = 15.0
+stamina_regen_delay_sec = 1.4
+walk_speed = 5.0
+sprint_speed = 7.5
+sprint_stamina_cost_per_sec = 28.0
+roll_impulse_speed = 9.0
+roll_duration_sec = 0.55
+roll_stamina_cost = 22.0
+roll_cooldown_sec = 1.5
+has_jetpack = false
+jetpack_thrust_accel = 30.0
+jetpack_horizontal_accel = 14.0
+jetpack_max_rise_speed = 5.0
+jetpack_stamina_cost_per_sec = 30.0
+primary_weapon = ExtResource("2")
+secondary_weapon = ExtResource("3")
+armor_accent_color = Color(0.85, 0.45, 0.2, 1)
+capsule_height_standing = 1.8
+capsule_height_rolling = 0.9

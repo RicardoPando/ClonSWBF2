@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/WeaponData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = 0
+display_name = "Plantilla Base Arma"
+weapon_category = 0
+magazine_size = 1
+reserve_ammo_max = 0
+fire_rate_rps = 1.0
+reload_time_sec = 1.0
+max_range_m = 10.0
+base_damage = 1.0
+tracer_color = Color(1, 1, 1, 1)

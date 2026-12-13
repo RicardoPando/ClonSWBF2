@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/WeaponData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = 4
+display_name = "Mina de Proximidad"
+weapon_category = 2
+magazine_size = 2
+reserve_ammo_max = 6
+fire_rate_rps = 0.5
+reload_time_sec = 2.5
+max_range_m = 8.0
+base_damage = 110.0
+tracer_color = Color(0.95, 0.85, 0.2, 1)

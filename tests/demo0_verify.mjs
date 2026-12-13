@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * Automated E2E Verification Suite for Etapa 0 (Tech Demo: Local & Browser Sync)
- * Validates Tests A, B, C, and D against a live Godot 4 --headless authoritative server.
+ * Etapa 1 protocol update: 41-byte input frames (pitch + aim_dir), 53-byte
+ * snapshot entities, and explicit PKT_DEPLOY_REQUEST before simulation starts.
+ * Validates Tests A, B, C, and D against a live Godot 4 --headless server.
  */
 
 import assert from "node:assert/strict";
@@ -19,6 +21,8 @@ const PKT_HANDSHAKE_ASSIGN = 0x01;
 const PKT_INPUT_FRAME = 0x02;
 const PKT_WORLD_SNAPSHOT = 0x03;
 const PKT_SERVER_REJECT = 0x04;
+const PKT_DEPLOY_REQUEST = 0x05;
+const PKT_DEPLOY_CONFIRM = 0x06;
 
 const REJECT_INVALID_SCHEMA = 1;
 const REJECT_TEXT_PACKET = 2;
@@ -27,14 +31,15 @@ const REJECT_NON_FINITE_INPUT = 4;
 
 const TEST_PORT = 19095;
 const FIXED_DT = 1.0 / 30.0;
-const MOVE_SPEED = 8.0;
+// Deployed loadout for regression: faction 2 (speed x1.08) + class 1 (walk 6.0)
+const WALK_SPEED = 6.0 * 1.08;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function encodeInputFrame(seqId, tickId, moveX, moveZ, yaw, buttons) {
-  const buf = Buffer.alloc(25);
+function encodeInputFrame(seqId, tickId, moveX, moveZ, yaw, buttons, pitch = 0.0, aim = [0, 0, -1]) {
+  const buf = Buffer.alloc(41);
   buf.writeUInt16LE(MAGIC, 0);
   buf.writeUInt8(PROTOCOL_VER, 2);
   buf.writeUInt8(PKT_INPUT_FRAME, 3);
@@ -43,7 +48,23 @@ function encodeInputFrame(seqId, tickId, moveX, moveZ, yaw, buttons) {
   buf.writeFloatLE(moveX, 12);
   buf.writeFloatLE(moveZ, 16);
   buf.writeFloatLE(yaw, 20);
-  buf.writeUInt8(buttons & 0xff, 24);
+  buf.writeFloatLE(pitch, 24);
+  buf.writeUInt8(buttons & 0xff, 28);
+  buf.writeFloatLE(aim[0], 29);
+  buf.writeFloatLE(aim[1], 33);
+  buf.writeFloatLE(aim[2], 37);
+  return buf;
+}
+
+function encodeDeployRequest(seqId, factionId, classId, spawnPointId) {
+  const buf = Buffer.alloc(11);
+  buf.writeUInt16LE(MAGIC, 0);
+  buf.writeUInt8(PROTOCOL_VER, 2);
+  buf.writeUInt8(PKT_DEPLOY_REQUEST, 3);
+  buf.writeUInt32LE(seqId >>> 0, 4);
+  buf.writeUInt8(factionId & 0xff, 8);
+  buf.writeUInt8(classId & 0xff, 9);
+  buf.writeUInt8(spawnPointId & 0xff, 10);
   return buf;
 }
 
@@ -69,12 +90,28 @@ function decodePacket(arrayBuffer) {
       tickRateHz: buf.readUInt8(16),
     };
   }
+  if (type === PKT_DEPLOY_CONFIRM) {
+    assert.equal(buf.length, 27, "Invalid deploy confirm length");
+    return {
+      type,
+      seqId,
+      peerId: buf.readUInt32LE(8),
+      factionId: buf.readUInt8(12),
+      classId: buf.readUInt8(13),
+      weaponId: buf.readUInt8(14),
+      spawnPos: {
+        x: buf.readFloatLE(15),
+        y: buf.readFloatLE(19),
+        z: buf.readFloatLE(23),
+      },
+    };
+  }
   if (type === PKT_WORLD_SNAPSHOT) {
     assert.ok(buf.length >= 18, "Snapshot header too short");
     const serverTick = buf.readUInt32LE(8);
     const ackInputTick = buf.readUInt32LE(12);
     const entityCount = buf.readUInt16LE(16);
-    assert.equal(buf.length, 18 + entityCount * 32, "Snapshot byte length mismatch");
+    assert.equal(buf.length, 18 + entityCount * 53, "Snapshot byte length mismatch");
     const entities = [];
     let offset = 18;
     for (let i = 0; i < entityCount; i++) {
@@ -91,8 +128,19 @@ function decodePacket(arrayBuffer) {
           z: buf.readFloatLE(offset + 24),
         },
         yaw: buf.readFloatLE(offset + 28),
+        pitch: buf.readFloatLE(offset + 32),
+        factionId: buf.readUInt8(offset + 36),
+        classId: buf.readUInt8(offset + 37),
+        mobilityState: buf.readUInt8(offset + 38),
+        stateFlags: buf.readUInt8(offset + 39),
+        animStateId: buf.readUInt8(offset + 40),
+        aimHitPos: {
+          x: buf.readFloatLE(offset + 41),
+          y: buf.readFloatLE(offset + 45),
+          z: buf.readFloatLE(offset + 49),
+        },
       });
-      offset += 32;
+      offset += 53;
     }
     return { type, seqId, serverTick, ackInputTick, entities };
   }
@@ -105,6 +153,9 @@ function decodePacket(arrayBuffer) {
       rejectedSeqId: buf.readUInt32LE(9),
     };
   }
+  if (type === 0x07) {
+    return { type, seqId };
+  }
   throw new Error(`Unexpected packet type: 0x${type.toString(16)}`);
 }
 
@@ -116,6 +167,7 @@ class TestWsClient {
     this.ws.binaryType = "arraybuffer";
     this.peerId = 0;
     this.tickRateHz = 0;
+    this.deployConfirm = null;
     this.snapshots = [];
     this.snapshotsByTick = new Map();
     this.rejects = [];
@@ -166,6 +218,8 @@ class TestWsClient {
       this.peerId = pkt.peerId;
       this.tickRateHz = pkt.tickRateHz;
       this._resolveHandshake(pkt);
+    } else if (pkt.type === PKT_DEPLOY_CONFIRM) {
+      this.deployConfirm = pkt;
     } else if (pkt.type === PKT_WORLD_SNAPSHOT) {
       this.snapshots.push(pkt);
       this.snapshotsByTick.set(pkt.serverTick, pkt);
@@ -184,6 +238,12 @@ class TestWsClient {
         throw new Error(`Handshake timeout after ${timeoutMs} ms`);
       }),
     ]);
+  }
+
+  async deploy(factionId = 2, classId = 1, spawnPointId = 1, timeoutMs = 4000) {
+    this.sendBinary(encodeDeployRequest(1, factionId, classId, spawnPointId));
+    await waitForCondition(() => this.deployConfirm !== null, timeoutMs, "deploy confirm");
+    return this.deployConfirm;
   }
 
   sendBinary(buf) {
@@ -275,6 +335,8 @@ async function runSuite() {
     const peerSet = new Set([hs1.peerId, hs2.peerId, hs3.peerId]);
     assert.equal(peerSet.size, 3, "Each client must receive a unique peer_id");
 
+    await Promise.all([cA1.deploy(2, 1, 1), cA2.deploy(2, 1, 2), cA3.deploy(1, 1, 1)]);
+
     await waitForCondition(
       () =>
         cA1.snapshots.length > 0 &&
@@ -292,7 +354,6 @@ async function runSuite() {
     // ------------------------------------------------------------------
     // TEST B: Binary Perimeter Security & Input Sanitization
     // ------------------------------------------------------------------
-    // B1: Text/JSON frame must be rejected and socket closed with 1003
     const cJson = new TestWsClient(url);
     openClients.push(cJson);
     await cJson.waitHandshake();
@@ -304,17 +365,17 @@ async function runSuite() {
     );
     assert.equal(cJson.closedEvent.code, 1003, "Text frame must trigger WebSocket 1003 close");
 
-    // B2-B5: Binary schema, replay seq, NaN, and oversized vector clamping
     const cSec = new TestWsClient(url);
     openClients.push(cSec);
     await cSec.waitHandshake();
+    await cSec.deploy(2, 1, 1); // consumes seq_id = 1
 
     // B2: Truncated binary frame
     const truncated = Buffer.alloc(10);
     truncated.writeUInt16LE(MAGIC, 0);
     truncated.writeUInt8(PROTOCOL_VER, 2);
     truncated.writeUInt8(PKT_INPUT_FRAME, 3);
-    truncated.writeUInt32LE(1, 4);
+    truncated.writeUInt32LE(2, 4);
     cSec.sendBinary(truncated);
     await waitForCondition(
       () => cSec.rejects.some((r) => r.reasonCode === REJECT_INVALID_SCHEMA),
@@ -322,42 +383,42 @@ async function runSuite() {
       "truncated schema reject"
     );
 
-    // B3: Valid seq_id=1 followed by replay seq_id=1
-    cSec.sendBinary(encodeInputFrame(1, 1, 0.0, 0.0, 0.0, 0));
+    // B3: Valid seq_id=2 followed by replay seq_id=2
+    cSec.sendBinary(encodeInputFrame(2, 1, 0.0, 0.0, 0.0, 0));
     await sleep(60);
-    cSec.sendBinary(encodeInputFrame(1, 2, 0.0, 0.0, 0.0, 0));
+    cSec.sendBinary(encodeInputFrame(2, 2, 0.0, 0.0, 0.0, 0));
     await waitForCondition(
-      () => cSec.rejects.some((r) => r.reasonCode === REJECT_REPLAY_SEQ && r.rejectedSeqId === 1),
+      () => cSec.rejects.some((r) => r.reasonCode === REJECT_REPLAY_SEQ && r.rejectedSeqId === 2),
       2000,
       "replay seq reject"
     );
 
     // B4: NaN move_x
-    cSec.sendBinary(encodeInputFrame(2, 2, Number.NaN, 0.0, 0.0, 0));
+    cSec.sendBinary(encodeInputFrame(3, 3, Number.NaN, 0.0, 0.0, 0));
     await waitForCondition(
-      () => cSec.rejects.some((r) => r.reasonCode === REJECT_NON_FINITE_INPUT && r.rejectedSeqId === 2),
+      () => cSec.rejects.some((r) => r.reasonCode === REJECT_NON_FINITE_INPUT && r.rejectedSeqId === 3),
       2000,
       "NaN float reject"
     );
 
-    // B5: Oversized move_x=999.0 must be clamped to <= 1.0 (velocity <= MOVE_SPEED) without reject/crash
+    // B5: Oversized move_x=999.0 must be clamped to <= 1.0 (velocity <= walk speed)
     const rejectsBeforeClamp = cSec.rejects.length;
     for (let i = 0; i < 6; i++) {
-      cSec.sendBinary(encodeInputFrame(3 + i, 3 + i, 999.0, 0.0, 0.0, 0));
+      cSec.sendBinary(encodeInputFrame(4 + i, 4 + i, 999.0, 0.0, 0.0, 0));
       await sleep(34);
     }
     await waitForCondition(
-      () => cSec.snapshots.some((s) => s.ackInputTick >= 8),
+      () => cSec.snapshots.some((s) => s.ackInputTick >= 9),
       2000,
       "clamped input ack"
     );
     assert.equal(cSec.rejects.length, rejectsBeforeClamp, "Oversized valid vector must be clamped, not rejected");
-    const clampSnap = cSec.snapshots.find((s) => s.ackInputTick >= 8);
+    const clampSnap = cSec.snapshots.find((s) => s.ackInputTick >= 9);
     const clampEnt = clampSnap.entities.find((e) => e.entityId === cSec.peerId);
     assert.ok(clampEnt, "Clamped entity present in snapshot");
     assert.ok(
-      Math.abs(clampEnt.vel.x) <= MOVE_SPEED + 0.01,
-      `Velocity X must be clamped to <= ${MOVE_SPEED}, got ${clampEnt.vel.x}`
+      Math.abs(clampEnt.vel.x) <= WALK_SPEED + 0.01,
+      `Velocity X must be clamped to <= ${WALK_SPEED}, got ${clampEnt.vel.x}`
     );
     assert.ok(
       serverLogs.some((l) => l.includes("TEXT_PACKET_FORBIDDEN")) &&
@@ -365,7 +426,7 @@ async function runSuite() {
         serverLogs.some((l) => l.includes("NON_FINITE_FLOAT")),
       "Server must emit structured rejection logs"
     );
-    console.log("[PASS] Test B: Text/JSON blocked (1003), truncated/replay/NaN rejected, move_x=999 clamped to 8.0 m/s");
+    console.log("[PASS] Test B: Text/JSON blocked (1003), truncated/replay/NaN rejected, move_x=999 clamped to walk speed");
 
     cSec.close();
     await sleep(150);
@@ -378,18 +439,23 @@ async function runSuite() {
     const c3 = new TestWsClient(url, 120);
     openClients.push(c1, c2, c3);
     await Promise.all([c1.waitHandshake(), c2.waitHandshake(), c3.waitHandshake()]);
+    await Promise.all([c1.deploy(2, 1, 1), c2.deploy(2, 1, 2), c3.deploy(2, 1, 3)]);
 
     const initialSnap = await (async () => {
-      await waitForCondition(() => c1.snapshots.length > 0, 3000, "initial 120ms snapshot");
+      await waitForCondition(
+        () => c1.snapshots.length > 0 && c1.snapshots[c1.snapshots.length - 1].entities.length === 3,
+        3000,
+        "initial 120ms snapshot"
+      );
       return c1.snapshots[c1.snapshots.length - 1];
     })();
     const startPosByPeer = new Map(initialSnap.entities.map((e) => [e.entityId, e.pos]));
 
     // Drive 30 ticks (1.0 s) at 30 Hz under 120 ms RTT
     for (let tick = 1; tick <= 30; tick++) {
-      c1.sendBinary(encodeInputFrame(tick, tick, 0.0, -1.0, 0.0, 0));
-      c2.sendBinary(encodeInputFrame(tick, tick, 1.0, 0.0, 0.0, 0));
-      c3.sendBinary(encodeInputFrame(tick, tick, 0.7071, -0.7071, 0.0, tick === 5 ? 1 : 0));
+      c1.sendBinary(encodeInputFrame(tick + 1, tick, 0.0, -1.0, 0.0, 0));
+      c2.sendBinary(encodeInputFrame(tick + 1, tick, 1.0, 0.0, 0.0, 0));
+      c3.sendBinary(encodeInputFrame(tick + 1, tick, 0.7071, -0.7071, 0.0, tick === 5 ? 1 : 0));
       await sleep(33);
     }
 
@@ -404,7 +470,6 @@ async function runSuite() {
       "120ms RTT ack >= 30 for all 3 clients"
     );
 
-    // Find a common serverTick present in all 3 clients' snapshots after tick 30 ack
     const minCommonAckTick = Math.max(
       c1.snapshots.find((s) => s.ackInputTick >= 30).serverTick,
       c2.snapshots.find((s) => s.ackInputTick >= 30).serverTick,
@@ -449,6 +514,7 @@ async function runSuite() {
     const cTamper = new TestWsClient(url, 0);
     openClients.push(cTamper);
     await cTamper.waitHandshake();
+    await cTamper.deploy(2, 1, 1);
     await waitForCondition(() => cTamper.snapshots.length > 0, 2000, "tamper client initial snapshot");
 
     const baseEnt = cTamper.snapshots[cTamper.snapshots.length - 1].entities.find(
@@ -463,8 +529,8 @@ async function runSuite() {
 
     // Move forward (-Z) for 15 ticks cleanly
     for (let t = 1; t <= 15; t++) {
-      cTamper.sendBinary(encodeInputFrame(t, t, 0.0, -1.0, 0.0, 0));
-      localState.z -= MOVE_SPEED * FIXED_DT;
+      cTamper.sendBinary(encodeInputFrame(t + 1, t, 0.0, -1.0, 0.0, 0));
+      localState.z -= WALK_SPEED * FIXED_DT;
       ringBuffer.set(t, { moveX: 0.0, moveZ: -1.0, pos: { ...localState } });
       await sleep(33);
     }
@@ -490,8 +556,8 @@ async function runSuite() {
 
     // Send 3 more normal inputs while tampered
     for (let t = 16; t <= 18; t++) {
-      cTamper.sendBinary(encodeInputFrame(t, t, 0.0, -1.0, 0.0, 0));
-      localState.z -= MOVE_SPEED * FIXED_DT;
+      cTamper.sendBinary(encodeInputFrame(t + 1, t, 0.0, -1.0, 0.0, 0));
+      localState.z -= WALK_SPEED * FIXED_DT;
       ringBuffer.set(t, { moveX: 0.0, moveZ: -1.0, pos: { ...localState } });
       await sleep(33);
     }
@@ -504,7 +570,6 @@ async function runSuite() {
     const postSnap = cTamper.snapshots.find((s) => s.ackInputTick >= 18);
     const postAuth = postSnap.entities.find((e) => e.entityId === cTamper.peerId);
 
-    // Reconciliation restores authoritative coordinates and re-simulates remaining unacked ticks
     const reconciled = { x: postAuth.pos.x, y: postAuth.pos.y, z: postAuth.pos.z };
     const correctionDelta = Math.hypot(localState.x - reconciled.x, localState.z - reconciled.z);
     assert.ok(correctionDelta >= 9.9, `Reconciliation must snap ~10m tamper offset, got ${correctionDelta}`);

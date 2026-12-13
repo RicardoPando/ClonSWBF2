@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="FactionData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/FactionData.gd" id="1"]
+[ext_resource type="Resource" path="res://shared/data/classes/standard_trooper.tres" id="2"]
+[ext_resource type="Resource" path="res://shared/data/classes/heavy_antitank.tres" id="3"]
+[ext_resource type="Resource" path="res://shared/data/classes/recon_sniper.tres" id="4"]
+[ext_resource type="Resource" path="res://shared/data/classes/engineer.tres" id="5"]
+
+[resource]
+script = ExtResource("1")
+faction_id = 2
+display_name = "Guerra de Liberacion"
+conflict_era = "Era de la Insurgencia Humana"
+primary_color = Color(0.65, 0.35, 0.18, 1)
+secondary_color = Color(0.9, 0.75, 0.45, 1)
+emblem_code = "GL-FENIX"
+hp_modifier = 1.0
+speed_modifier = 1.08
+stamina_modifier = 1.1
+available_classes = Array[Resource]([ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5")])
+default_spawn_zone = "EastRefuge"

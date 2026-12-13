@@ -1,0 +1,92 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_infantry"]
+bg_color = Color(0.05, 0.07, 0.10, 0.78)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.45, 0.68, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="InfantryHUD" type="PanelContainer"]
+theme_override_styles/panel = SubResource("StyleBoxFlat_infantry")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="IdentityLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "-"
+
+[node name="HpRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HpCaption" type="Label" parent="Margin/VBox/HpRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "HP"
+
+[node name="HpBar" type="ProgressBar" parent="Margin/VBox/HpRow"]
+custom_minimum_size = Vector2(240, 14)
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="StaminaRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StaminaCaption" type="Label" parent="Margin/VBox/StaminaRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "ST"
+
+[node name="StaminaBar" type="ProgressBar" parent="Margin/VBox/StaminaRow"]
+custom_minimum_size = Vector2(240, 14)
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="StaminaWarn" type="Label" parent="Margin/VBox/StaminaRow"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.35, 0.25, 1)
+theme_override_font_sizes/font_size = 12
+text = "AGOTADA"
+
+[node name="AmmoRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+
+[node name="AmmoLabel" type="Label" parent="Margin/VBox/AmmoRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "MUNICION: - / -"
+
+[node name="RollRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+
+[node name="RollLabel" type="Label" parent="Margin/VBox/RollRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "RODADA: LISTA"
+
+[node name="StateLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "3RA PERSONA | WALK"

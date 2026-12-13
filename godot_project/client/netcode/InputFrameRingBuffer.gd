@@ -1,7 +1,8 @@
 class_name InputFrameRingBuffer
 extends RefCounted
-## Fixed-capacity (128-slot) ring buffer storing predicted input frames and
-## post-step physical states for O(1) lookup by tick_id % CAPACITY.
+## Fixed-capacity (128-slot) ring buffer storing predicted input frames,
+## post-step physical states and predicted mobility snapshots for O(1) lookup
+## by tick_id % CAPACITY (Etapa 1: roll/jetpack/stamina state restore on resim).
 
 const CAPACITY: int = 128
 
@@ -12,6 +13,7 @@ class RingEntry extends RefCounted:
 	var input_frame: PlayerInputFrame = null
 	var predicted_pos: Vector3 = Vector3.ZERO
 	var predicted_vel: Vector3 = Vector3.ZERO
+	var mobility_snapshot: Dictionary = {}
 
 
 var _entries: Array[RingEntry] = []
@@ -23,7 +25,12 @@ func _init() -> void:
 		_entries[i] = RingEntry.new()
 
 
-func push(frame: PlayerInputFrame, predicted_pos: Vector3, predicted_vel: Vector3) -> void:
+func push(
+	frame: PlayerInputFrame,
+	predicted_pos: Vector3,
+	predicted_vel: Vector3,
+	mobility_snapshot: Dictionary = {}
+) -> void:
 	var slot: int = posmod(frame.tick_id, CAPACITY)
 	var entry: RingEntry = _entries[slot]
 	entry.valid = true
@@ -31,6 +38,7 @@ func push(frame: PlayerInputFrame, predicted_pos: Vector3, predicted_vel: Vector
 	entry.input_frame = frame.duplicate_frame()
 	entry.predicted_pos = predicted_pos
 	entry.predicted_vel = predicted_vel
+	entry.mobility_snapshot = mobility_snapshot.duplicate()
 
 
 func get_entry(tick_id: int) -> RingEntry:

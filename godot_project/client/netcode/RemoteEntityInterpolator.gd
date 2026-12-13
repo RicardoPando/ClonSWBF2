@@ -2,6 +2,11 @@ class_name RemoteEntityInterpolator
 extends Node
 ## Buffers timestamped server snapshots for remote entities and smoothly
 ## interpolates position and yaw at a 100 ms (3 ticks) interpolation delay.
+## Etapa 1: drives modular SoldierAvatarVisual per entity (faction/class tint,
+## procedural anim_state_id, replicated jetpack VFX/SFX) and emits fire events
+## for crosshair-convergence tracer debugging.
+
+signal entity_fired(entity_id: int, muzzle_pos: Vector3, hit_pos: Vector3)
 
 const INTERP_DELAY_MS: int = 100
 const MAX_HISTORY_PER_ENTITY: int = 32
@@ -22,8 +27,15 @@ class SnapshotSample extends RefCounted:
 
 class RemoteEntityTrack extends RefCounted:
 	var entity_id: int = 0
-	var visual_node: Node3D = null
+	var visual_node: SoldierAvatarVisual = null
 	var samples: Array[SnapshotSample] = []
+	var faction_id: int = 0
+	var class_id: int = 0
+	var mobility_state: int = 0
+	var state_flags: int = 0
+	var anim_state_id: int = 0
+	var aim_hit_pos: Vector3 = Vector3.ZERO
+	var prev_fire_flag: bool = false
 
 
 var _tracks: Dictionary = {}
@@ -61,8 +73,23 @@ func push_snapshot(
 		else:
 			track = RemoteEntityTrack.new()
 			track.entity_id = ent.entity_id
-			track.visual_node = _create_remote_avatar(ent.entity_id, ent.position, ent.yaw)
 			_tracks[ent.entity_id] = track
+
+		if track.faction_id != ent.faction_id or track.class_id != ent.class_id or track.visual_node == null:
+			track.faction_id = ent.faction_id
+			track.class_id = ent.class_id
+			_rebuild_visual(track, ent.position, ent.yaw)
+
+		track.mobility_state = ent.mobility_state
+		track.state_flags = ent.state_flags
+		track.anim_state_id = ent.anim_state_id
+		track.aim_hit_pos = ent.aim_hit_pos
+
+		var fire_flag: bool = (ent.state_flags & BinaryStreamCodec.STATE_FLAG_RECENT_FIRE) != 0
+		if fire_flag and not track.prev_fire_flag:
+			var muzzle: Vector3 = ent.position + Vector3(0.0, 0.55, 0.0)
+			entity_fired.emit(ent.entity_id, muzzle, ent.aim_hit_pos)
+		track.prev_fire_flag = fire_flag
 
 		if not track.samples.is_empty():
 			var last_sample: SnapshotSample = track.samples[track.samples.size() - 1]
@@ -93,7 +120,7 @@ func _process(_delta: float) -> void:
 	var render_time_ms: int = Time.get_ticks_msec() - INTERP_DELAY_MS
 	for id_variant: Variant in _tracks.keys():
 		var track: RemoteEntityTrack = _tracks[int(id_variant)]
-		var node: Node3D = track.visual_node
+		var node: SoldierAvatarVisual = track.visual_node
 		if node == null or track.samples.is_empty():
 			continue
 
@@ -101,38 +128,38 @@ func _process(_delta: float) -> void:
 		if count == 1 or render_time_ms <= track.samples[0].recv_ms:
 			node.global_position = track.samples[0].pos
 			node.rotation.y = track.samples[0].yaw
-			continue
+		else:
+			var newest: SnapshotSample = track.samples[count - 1]
+			if render_time_ms >= newest.recv_ms:
+				node.global_position = newest.pos
+				node.rotation.y = newest.yaw
+			else:
+				for i: int in range(count - 1):
+					var s0: SnapshotSample = track.samples[i]
+					var s1: SnapshotSample = track.samples[i + 1]
+					if s0.recv_ms <= render_time_ms and render_time_ms <= s1.recv_ms:
+						var span: float = maxf(1.0, float(s1.recv_ms - s0.recv_ms))
+						var t: float = clampf(float(render_time_ms - s0.recv_ms) / span, 0.0, 1.0)
+						node.global_position = s0.pos.lerp(s1.pos, t)
+						node.rotation.y = lerp_angle(s0.yaw, s1.yaw, t)
+						break
 
-		var newest: SnapshotSample = track.samples[count - 1]
-		if render_time_ms >= newest.recv_ms:
-			node.global_position = newest.pos
-			node.rotation.y = newest.yaw
-			continue
-
-		for i: int in range(count - 1):
-			var s0: SnapshotSample = track.samples[i]
-			var s1: SnapshotSample = track.samples[i + 1]
-			if s0.recv_ms <= render_time_ms and render_time_ms <= s1.recv_ms:
-				var span: float = maxf(1.0, float(s1.recv_ms - s0.recv_ms))
-				var t: float = clampf(float(render_time_ms - s0.recv_ms) / span, 0.0, 1.0)
-				node.global_position = s0.pos.lerp(s1.pos, t)
-				node.rotation.y = lerp_angle(s0.yaw, s1.yaw, t)
-				break
+		node.set_anim_state(track.anim_state_id)
+		node.set_jetpack_active((track.state_flags & BinaryStreamCodec.STATE_FLAG_JETPACK_ACTIVE) != 0)
 
 
-func _create_remote_avatar(entity_id: int, initial_pos: Vector3, initial_yaw: float) -> Node3D:
-	var root: Node3D = Node3D.new()
-	root.name = "RemoteAvatar_%d" % entity_id
-
-	var body_color: Color = color_for_peer_id(entity_id)
-	var mesh_inst: MeshInstance3D = build_avatar_mesh(body_color)
-	root.add_child(mesh_inst)
-
+func _rebuild_visual(track: RemoteEntityTrack, initial_pos: Vector3, initial_yaw: float) -> void:
+	if track.visual_node != null and is_instance_valid(track.visual_node):
+		track.visual_node.queue_free()
+	var faction: FactionData = DataCatalog.get_faction(track.faction_id)
+	var class_data: ClassData = DataCatalog.get_class_data(track.class_id)
+	var avatar: SoldierAvatarVisual = SoldierAvatarVisual.create_avatar(faction, class_data, false)
+	avatar.name = "RemoteAvatar_%d" % track.entity_id
 	if _entities_root != null:
-		_entities_root.add_child(root)
-	root.global_position = initial_pos
-	root.rotation.y = initial_yaw
-	return root
+		_entities_root.add_child(avatar)
+	avatar.global_position = initial_pos
+	avatar.rotation.y = initial_yaw
+	track.visual_node = avatar
 
 
 static func color_for_peer_id(peer_id: int) -> Color:
@@ -145,34 +172,3 @@ static func color_for_peer_id(peer_id: int) -> Color:
 		Color(0.26, 0.86, 0.82, 1.0),
 	]
 	return palette[absi(peer_id - 1) % palette.size()]
-
-
-static func build_avatar_mesh(body_color: Color) -> MeshInstance3D:
-	var capsule_mesh: CapsuleMesh = CapsuleMesh.new()
-	capsule_mesh.radius = SharedKinematicStepper.CAPSULE_RADIUS
-	capsule_mesh.height = SharedKinematicStepper.CAPSULE_HEIGHT
-	capsule_mesh.radial_segments = 16
-	capsule_mesh.rings = 4
-
-	var body_mat: StandardMaterial3D = StandardMaterial3D.new()
-	body_mat.albedo_color = body_color
-	body_mat.roughness = 0.45
-
-	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	mesh_inst.name = "BodyMesh"
-	mesh_inst.mesh = capsule_mesh
-	mesh_inst.material_override = body_mat
-
-	var visor: MeshInstance3D = MeshInstance3D.new()
-	visor.name = "VisorMesh"
-	var visor_box: BoxMesh = BoxMesh.new()
-	visor_box.size = Vector3(0.46, 0.18, 0.24)
-	var visor_mat: StandardMaterial3D = StandardMaterial3D.new()
-	visor_mat.albedo_color = Color(0.08, 0.10, 0.14, 1.0)
-	visor_mat.roughness = 0.2
-	visor.mesh = visor_box
-	visor.material_override = visor_mat
-	visor.position = Vector3(0.0, 0.42, -0.32)
-	mesh_inst.add_child(visor)
-
-	return mesh_inst

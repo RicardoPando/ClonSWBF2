@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://server/infantry/AuthoritativeInfantryBody.gd" id="1_body"]
+[ext_resource type="Script" path="res://server/infantry/VitalResources.gd" id="2_vitals"]
+[ext_resource type="Script" path="res://server/infantry/TacticalMobilityFSM.gd" id="3_fsm"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape_standing"]
+radius = 0.4
+height = 1.8
+
+[node name="AuthoritativeInfantryBody" type="CharacterBody3D"]
+script = ExtResource("1_body")
+
+[node name="BodyCapsuleCollider" type="CollisionShape3D" parent="."]
+shape = SubResource("CapsuleShape_standing")
+
+[node name="VitalResources" type="Node" parent="."]
+script = ExtResource("2_vitals")
+
+[node name="TacticalMobilityFSM" type="Node" parent="."]
+script = ExtResource("3_fsm")

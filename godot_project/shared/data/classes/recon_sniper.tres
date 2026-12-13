@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ClassData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/ClassData.gd" id="1"]
+[ext_resource type="Resource" path="res://shared/data/weapons/plasma_rifle.tres" id="2"]
+[ext_resource type="Resource" path="res://shared/data/weapons/recon_drone_tool.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+class_id = 3
+display_name = "Explorador Francotirador"
+archetype_key = "recon"
+max_hp = 80.0
+max_stamina = 110.0
+stamina_regen_per_sec = 20.0
+stamina_regen_delay_sec = 1.0
+walk_speed = 6.5
+sprint_speed = 11.5
+sprint_stamina_cost_per_sec = 22.0
+roll_impulse_speed = 11.0
+roll_duration_sec = 0.45
+roll_stamina_cost = 18.0
+roll_cooldown_sec = 1.5
+has_jetpack = true
+jetpack_thrust_accel = 30.0
+jetpack_horizontal_accel = 14.0
+jetpack_max_rise_speed = 5.0
+jetpack_stamina_cost_per_sec = 30.0
+primary_weapon = ExtResource("2")
+secondary_weapon = ExtResource("3")
+armor_accent_color = Color(0.35, 0.9, 0.5, 1)
+capsule_height_standing = 1.8
+capsule_height_rolling = 0.9

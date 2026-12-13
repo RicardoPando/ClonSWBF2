@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/WeaponData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = 1
+display_name = "Rifle de Plasma"
+weapon_category = 0
+magazine_size = 30
+reserve_ammo_max = 180
+fire_rate_rps = 8.0
+reload_time_sec = 2.0
+max_range_m = 120.0
+base_damage = 12.0
+tracer_color = Color(0.2, 0.85, 1, 1)

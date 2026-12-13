@@ -1,0 +1,125 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://client/ui/hud/TacticalHUD.gd" id="1_hud"]
+[ext_resource type="PackedScene" path="res://client/ui/hud/InfantryHUD.tscn" id="2_inf"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.05, 0.07, 0.10, 0.82)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.45, 0.68, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="TacticalHUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="CrosshairReticle" type="Control" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CrosshairH" type="ColorRect" parent="CrosshairReticle"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -9.0
+offset_top = -1.0
+offset_right = 9.0
+offset_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.7, 0.95, 1, 0.9)
+
+[node name="CrosshairV" type="ColorRect" parent="CrosshairReticle"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -1.0
+offset_top = -9.0
+offset_right = 1.0
+offset_bottom = 9.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.7, 0.95, 1, 0.9)
+
+[node name="InfantryHUD" parent="." instance=ExtResource("2_inf")]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -196.0
+offset_right = 380.0
+offset_bottom = -14.0
+grow_vertical = 0
+
+[node name="BlockedLabel" type="Label" parent="."]
+visible = false
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -180.0
+offset_top = -260.0
+offset_right = 180.0
+offset_bottom = -236.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.4, 0.3, 1)
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+text = "ACCION BLOQUEADA POR SERVIDOR (SIN RECURSOS)"
+
+[node name="TelemetryPanel" type="PanelContainer" parent="."]
+offset_left = 14.0
+offset_top = 14.0
+offset_right = 480.0
+offset_bottom = 232.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="TelemetryPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="TelemetryPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TelemetryLabel" type="Label" parent="TelemetryPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Initializing..."
+
+[node name="ButtonsRow" type="HBoxContainer" parent="TelemetryPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ToggleLatencyButton" type="Button" parent="TelemetryPanel/Margin/VBox/ButtonsRow"]
+layout_mode = 2
+focus_mode = 0
+text = "[F1] Latencia: 0 ms"
+
+[node name="TamperButton" type="Button" parent="TelemetryPanel/Margin/VBox/ButtonsRow"]
+layout_mode = 2
+focus_mode = 0
+text = "[F2] Simular Tamper Memoria (+10m)"

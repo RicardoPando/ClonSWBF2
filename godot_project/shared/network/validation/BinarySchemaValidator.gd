@@ -2,6 +2,7 @@ class_name BinarySchemaValidator
 extends RefCounted
 ## Perimeter validator for raw binary packets: verifies header magic,
 ## protocol version, packet type, and exact payload byte length.
+## Etapa 1: deploy contracts and variable-length vital resource deltas.
 
 const MAX_SNAPSHOT_ENTITIES: int = 256
 
@@ -52,22 +53,14 @@ static func validate(bytes: PackedByteArray) -> ValidationResult:
 
 	match header.packet_type:
 		BinaryStreamCodec.PKT_HANDSHAKE_ASSIGN:
-			if bytes.size() != BinaryStreamCodec.SIZE_HANDSHAKE_ASSIGN:
-				return ValidationResult.fail_result(
-					"INVALID_LENGTH_HANDSHAKE (%d)" % bytes.size(),
-					header.seq_id,
-					header.packet_type
-				)
-			return ValidationResult.pass_result(header.packet_type, header.seq_id)
+			return _validate_exact_size(
+				bytes, BinaryStreamCodec.SIZE_HANDSHAKE_ASSIGN, "HANDSHAKE", header
+			)
 
 		BinaryStreamCodec.PKT_INPUT_FRAME:
-			if bytes.size() != BinaryStreamCodec.SIZE_INPUT_FRAME:
-				return ValidationResult.fail_result(
-					"INVALID_LENGTH_INPUT_FRAME (%d != %d)" % [bytes.size(), BinaryStreamCodec.SIZE_INPUT_FRAME],
-					header.seq_id,
-					header.packet_type
-				)
-			return ValidationResult.pass_result(header.packet_type, header.seq_id)
+			return _validate_exact_size(
+				bytes, BinaryStreamCodec.SIZE_INPUT_FRAME, "INPUT_FRAME", header
+			)
 
 		BinaryStreamCodec.PKT_WORLD_SNAPSHOT:
 			if bytes.size() < BinaryStreamCodec.SIZE_SNAPSHOT_HEADER:
@@ -100,9 +93,33 @@ static func validate(bytes: PackedByteArray) -> ValidationResult:
 			return ValidationResult.pass_result(header.packet_type, header.seq_id)
 
 		BinaryStreamCodec.PKT_SERVER_REJECT:
-			if bytes.size() != BinaryStreamCodec.SIZE_SERVER_REJECT:
+			return _validate_exact_size(
+				bytes, BinaryStreamCodec.SIZE_SERVER_REJECT, "SERVER_REJECT", header
+			)
+
+		BinaryStreamCodec.PKT_DEPLOY_REQUEST:
+			return _validate_exact_size(
+				bytes, BinaryStreamCodec.SIZE_DEPLOY_REQUEST, "DEPLOY_REQUEST", header
+			)
+
+		BinaryStreamCodec.PKT_DEPLOY_CONFIRM:
+			return _validate_exact_size(
+				bytes, BinaryStreamCodec.SIZE_DEPLOY_CONFIRM, "DEPLOY_CONFIRM", header
+			)
+
+		BinaryStreamCodec.PKT_VITAL_RESOURCES_DELTA:
+			if bytes.size() < BinaryStreamCodec.SIZE_VITAL_DELTA_BASE:
 				return ValidationResult.fail_result(
-					"INVALID_LENGTH_SERVER_REJECT (%d)" % bytes.size(),
+					"TRUNCATED_VITAL_DELTA (%d)" % bytes.size(),
+					header.seq_id,
+					header.packet_type
+				)
+			var mask: int = bytes[BinaryStreamCodec.HEADER_SIZE]
+			var expected_delta: int = BinaryStreamCodec.SIZE_VITAL_DELTA_BASE - 1 \
+				+ VitalResourcesDeltaPacket.payload_size_for_mask(mask)
+			if bytes.size() != expected_delta:
+				return ValidationResult.fail_result(
+					"INVALID_LENGTH_VITAL_DELTA (%d != %d)" % [bytes.size(), expected_delta],
 					header.seq_id,
 					header.packet_type
 				)
@@ -114,3 +131,18 @@ static func validate(bytes: PackedByteArray) -> ValidationResult:
 				header.seq_id,
 				header.packet_type
 			)
+
+
+static func _validate_exact_size(
+	bytes: PackedByteArray,
+	expected: int,
+	label: String,
+	header: BinaryStreamCodec.PacketHeader
+) -> ValidationResult:
+	if bytes.size() != expected:
+		return ValidationResult.fail_result(
+			"INVALID_LENGTH_%s (%d != %d)" % [label, bytes.size(), expected],
+			header.seq_id,
+			header.packet_type
+		)
+	return ValidationResult.pass_result(header.packet_type, header.seq_id)

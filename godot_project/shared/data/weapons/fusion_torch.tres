@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://shared/data/schemas/WeaponData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+weapon_id = 5
+display_name = "Soplete de Fusion"
+weapon_category = 0
+magazine_size = 100
+reserve_ammo_max = 300
+fire_rate_rps = 10.0
+reload_time_sec = 2.4
+max_range_m = 6.0
+base_damage = 6.0
+tracer_color = Color(0.55, 0.75, 1, 1)
