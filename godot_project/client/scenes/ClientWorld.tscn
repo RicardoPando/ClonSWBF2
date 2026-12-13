@@ -1,0 +1,92 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://client/scenes/ClientWorld.gd" id="1_client_world"]
+[ext_resource type="PackedScene" path="res://shared/simulation/ArenaCollision.tscn" id="2_arena_col"]
+[ext_resource type="Script" path="res://client/netcode/ClientPredictionEngine.gd" id="3_pred"]
+[ext_resource type="Script" path="res://client/netcode/RemoteEntityInterpolator.gd" id="4_interp"]
+
+[sub_resource type="Environment" id="Environment_webgl2"]
+background_mode = 1
+background_color = Color(0.08, 0.11, 0.16, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.65, 0.72, 0.82, 1)
+ambient_light_energy = 0.45
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.05, 0.07, 0.10, 0.82)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.45, 0.68, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[node name="ClientWorld" type="Node3D"]
+script = ExtResource("1_client_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_webgl2")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 20, 0)
+light_energy = 1.15
+shadow_enabled = true
+
+[node name="ArenaCollision" parent="." instance=ExtResource("2_arena_col")]
+
+[node name="ArenaVisuals" type="Node3D" parent="."]
+
+[node name="EntitiesRoot" type="Node3D" parent="."]
+
+[node name="ClientPredictionEngine" type="Node" parent="."]
+script = ExtResource("3_pred")
+
+[node name="RemoteEntityInterpolator" type="Node" parent="."]
+script = ExtResource("4_interp")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 6.2, 10.5)
+current = true
+fov = 65.0
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+
+[node name="HudPanel" type="PanelContainer" parent="HudLayer"]
+offset_left = 14.0
+offset_top = 14.0
+offset_right = 470.0
+offset_bottom = 240.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="HudLayer/HudPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="HudLayer/HudPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TelemetryLabel" type="Label" parent="HudLayer/HudPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Initializing..."
+
+[node name="ButtonsRow" type="HBoxContainer" parent="HudLayer/HudPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ToggleLatencyButton" type="Button" parent="HudLayer/HudPanel/Margin/VBox/ButtonsRow"]
+layout_mode = 2
+focus_mode = 0
+text = "[F1] Latencia: 0 ms"
+
+[node name="TamperButton" type="Button" parent="HudLayer/HudPanel/Margin/VBox/ButtonsRow"]
+layout_mode = 2
+focus_mode = 0
+text = "[F2] Simular Tamper Memoria (+10m)"

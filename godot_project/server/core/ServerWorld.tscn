@@ -1,0 +1,15 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://server/core/ServerWorld.gd" id="1_server_world"]
+[ext_resource type="PackedScene" path="res://shared/simulation/ArenaCollision.tscn" id="2_arena_col"]
+[ext_resource type="Script" path="res://server/core/AuthoritativeSimulationLoop.gd" id="3_sim_loop"]
+
+[node name="ServerWorld" type="Node3D"]
+script = ExtResource("1_server_world")
+
+[node name="ArenaCollision" parent="." instance=ExtResource("2_arena_col")]
+
+[node name="EntitiesRoot" type="Node3D" parent="."]
+
+[node name="AuthoritativeSimulationLoop" type="Node" parent="."]
+script = ExtResource("3_sim_loop")
